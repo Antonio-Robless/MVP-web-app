@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hoops → Pitch · Matchday Scouting</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'><path fill='%23e8ecf5' d='M0,-10 L2.35,-3.24 L9.51,-3.09 L3.8,1.24 L5.88,8.09 L0,4 L-5.88,8.09 L-3.8,1.24 L-9.51,-3.09 L-2.35,-3.24Z'/></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <!-- Shared SVG shapes (original 5-point star) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="star" viewBox="-10 -10 20 20">
+      <path d="M0,-10 L2.35,-3.24 L9.51,-3.09 L3.8,1.24 L5.88,8.09 L0,4 L-5.88,8.09 L-3.8,1.24 L-9.51,-3.09 L-2.35,-3.24Z"/>
+    </symbol>
+  </svg>
+
+  <header class="hero">
+    <div class="starfield" aria-hidden="true"></div>
+    <div class="spotlight" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <!-- 10 stars on a wide oval framing the title (points precomputed: rx 390, ry 135) -->
+      <svg class="star-ring" viewBox="-420 -160 840 320" aria-hidden="true">
+        {% for x, y in [(390, 0), (316, 79), (121, 128), (-121, 128), (-316, 79),
+                        (-390, 0), (-316, -79), (-121, -128), (121, -128), (316, -79)] %}
+        <use href="#star" width="22" height="22" x="{{ x - 11 }}" y="{{ y - 11 }}" style="--i: {{ loop.index0 }}"/>
+        {% endfor %}
+      </svg>
+      <p class="eyebrow">Matchday scouting</p>
+      <h1>Hoops <span class="arrow">→</span> Pitch</h1>
+      <p class="tagline">Bring an NBA star under the floodlights. Find their soccer position, their closest pro match, and the plan to make the switch.</p>
+    </div>
+  </header>
+
+  <div id="demo-banner" class="banner" hidden>
+    <strong>Demo mode:</strong> results are sample data. Set <code>AI_PROVIDER = ollama</code> in <code>credentials.ini</code> for free local AI.
+  </div>
+
+  <main class="layout">
+    <section class="panel" aria-labelledby="form-title">
+      <h2 id="form-title">Scout a player for matchday</h2>
+      <form id="scout-form" novalidate>
+        <div class="field">
+          <label for="nba_player">NBA player <span class="req">*</span></label>
+          <input id="nba_player" name="nba_player" type="text" maxlength="60" placeholder="e.g. Giannis Antetokounmpo" autocomplete="off" required>
+          <p class="error" id="nba_player-error" role="alert"></p>
+        </div>
+
+        <details class="optional">
+          <summary>Scouting notes (optional, sharpen the match)</summary>
+          <div class="row">
+            <div class="field">
+              <label for="height">Height</label>
+              <input id="height" name="height" type="text" maxlength="20" placeholder="6'11&quot;">
+            </div>
+            <div class="field">
+              <label for="position">NBA position</label>
+              <select id="position" name="position">
+                <option value="">Any</option>
+                <option value="PG">Point Guard</option>
+                <option value="SG">Shooting Guard</option>
+                <option value="SF">Small Forward</option>
+                <option value="PF">Power Forward</option>
+                <option value="C">Center</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="traits">Play style / traits</label>
+            <textarea id="traits" name="traits" maxlength="300" rows="3" placeholder="e.g. explosive first step, elite passer, plays through contact"></textarea>
+            <p class="hint"><span id="traits-count">0</span>/300</p>
+          </div>
+        </details>
+
+        <button type="submit" id="submit-btn" class="btn primary">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-label">Kick off scouting</span>
+        </button>
+      </form>
+
+      <div id="result" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="history-title">
+      <div class="history-head">
+        <h2 id="history-title">Your squad</h2>
+        <span id="history-count" class="pill">0</span>
+      </div>
+      <div class="filters">
+        <input id="search" type="search" placeholder="Search your squad…" aria-label="Search your squad">
+        <label class="toggle"><input id="fav-only" type="checkbox"> ★ Starting XI</label>
+      </div>
+      <div id="history" class="history"></div>
+    </section>
+  </main>
+
+  <footer class="site-foot">Hoops → Pitch · an AI scouting project · not affiliated with any league or club</footer>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <p id="confirm-text">Release this player?</p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn ghost">Keep</button>
+        <button value="ok" class="btn danger">Release</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="report-tpl">
+    <article class="report">
+      <p class="report-kicker">Match report</p>
+      <header class="report-head">
+        <div>
+          <p class="muted small" data-f="from"></p>
+          <h3 data-f="comparison_player"></h3>
+          <p class="muted" data-f="comparison_club"></p>
+        </div>
+        <span class="badge" data-f="soccer_position"></span>
+      </header>
+
+      <div class="report-grid">
+        <figure class="pitch-wrap">
+          <svg class="pitch" viewBox="-2 -2 109 72" role="img" aria-label="Position on the pitch">
+            <rect class="pitch-grass" x="-2" y="-2" width="109" height="72"/>
+            <g class="pitch-lines">
+              <rect x="0" y="0" width="105" height="68"/>
+              <line x1="52.5" y1="0" x2="52.5" y2="68"/>
+              <circle cx="52.5" cy="34" r="9.15"/>
+              <rect x="0" y="13.85" width="16.5" height="40.3"/>
+              <rect x="88.5" y="13.85" width="16.5" height="40.3"/>
+              <rect x="0" y="24.84" width="5.5" height="18.32"/>
+              <rect x="99.5" y="24.84" width="5.5" height="18.32"/>
+              <circle class="spot" cx="52.5" cy="34" r=".6"/>
+              <circle class="spot" cx="11" cy="34" r=".6"/>
+              <circle class="spot" cx="94" cy="34" r=".6"/>
+            </g>
+            <g class="pitch-marker" transform="translate(52.5 34)">
+              <circle class="pulse" r="7"/>
+              <use href="#star" x="-4" y="-4" width="8" height="8"/>
+            </g>
+          </svg>
+          <figcaption class="muted small">Attacking → · <span data-f="pitch_label"></span></figcaption>
+        </figure>
+        <div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100">
+            <div class="meter-fill"></div>
+            <span class="meter-label"></span>
+          </div>
+          <p class="summary" data-f="summary"></p>
+        </div>
+      </div>
+
+      <h4>Skill translation</h4>
+      <table class="attr-table">
+        <thead><tr><th>NBA skill</th><th>Soccer skill</th><th>Transfer</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="lists">
+        <div><h4>Strengths</h4><ul data-list="strengths"></ul></div>
+        <div><h4>Challenges</h4><ul data-list="challenges"></ul></div>
+        <div><h4>Training plan</h4><ol data-list="training_tips"></ol></div>
+      </div>
+    </article>
+  </template>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

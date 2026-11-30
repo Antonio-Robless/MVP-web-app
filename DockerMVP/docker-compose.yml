@@ -1,0 +1,41 @@
+services:
+  # Flask app: web page + REST API
+  hoops:
+    build: ./hoops
+    ports:
+      - 5000:5000  # host:container
+    depends_on:
+      db:
+        condition: service_healthy  # wait until MongoDB answers a ping
+      ollama:
+        condition: service_started
+
+  db:
+    image: mongo:7.0
+    volumes:
+      - mongo_data:/data/db  # keep saved reports between restarts
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Free local AI: Ollama serving an open-source model (no API key).
+  # The first `up` downloads the model (~2 GB) into the ollama_data volume.
+  ollama:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_MODEL: llama3.2:3b  # keep in sync with OLLAMA_MODEL in credentials
+    volumes:
+      - ollama_data:/root/.ollama
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve &
+        until ollama list >/dev/null 2>&1; do sleep 1; done
+        ollama pull "$$OLLAMA_MODEL" && echo "Model $$OLLAMA_MODEL ready"
+        wait
+
+volumes:
+  mongo_data:
+  ollama_data:
