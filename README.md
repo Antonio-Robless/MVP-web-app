@@ -1,8 +1,10 @@
+
+
 # MVP Project: Hoops → Pitch, an AI NBA-to-soccer scout
 
 **Author:** Antonio Robles — bryan77robles@gmail.com
 **Repo (Bitbucket):** <https://github.com/Antonio-Robless/MVP-web-app>
-**Video demo (Canvas):** <>
+**Video demo (Canvas):** <https://github.com/user-attachments/assets/238f4417-41a4-4d0d-bdab-05553310c9f6>
 
 Type in an NBA player and an AI model scouts them and gives a soccer player comparison.
 
